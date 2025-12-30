@@ -1,28 +1,27 @@
 extern crate reliable_udp;
 use rand::Rng;
 use std::str;
-
 use reliable_udp::manager;
 use reliable_udp::packet;
 use std::error::Error;
 use tokio::net::UdpSocket;
-
+#[allow(arithmetic_overflow)]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let server_address = "127.0.0.1:5050";
 
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
 
     let socket = UdpSocket::bind("0.0.0.0:4040").await?;
 
     let mut buffer: [u8; 1024] = [0; 1024];
 
     // send Syn packet
-    let seq = rng.gen();
+    let seqn: u32 = rng.random();  
     let mut connection = manager::Connection {
-        seq: seq,
+        seq: seqn,
         ack: 0,
-        previous_seq: seq,
+        previous_seq: seqn,
         is_open: false,
         last_response: 5,
     };
@@ -43,13 +42,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
         header_checksum,
         checksum,
     };
-    let packet = packet::packet_to_binary(packet_header, None);
+    let packet = packet::Header::packet_to_binary(packet_header, None);
     socket.send_to(&packet, server_address).await?;
 
-    connection.seq += 1;
+     connection.seq += 1;
 
     // receive SynAck packet
-    let (_, addr) = socket.recv_from(&mut buffer).await?;
+    let (_, _addr) = socket.recv_from(&mut buffer).await?;
     let packet_header = reliable_udp::packet::Header::parse(&buffer[..packet::HEADER_SIZE])?;
     if packet_header.ptype != packet::PType::SynAck {
         println!("Not a SynAck packet");
@@ -87,7 +86,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         header_checksum,
         checksum,
     };
-    let packet = packet::packet_to_binary(packet_header, None);
+    let packet = packet::Header::packet_to_binary(packet_header, None);
     socket.send_to(&packet, server_address).await?;
 
     println!("Connection established");
@@ -113,14 +112,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
         header_checksum,
         checksum,
     };
-    let packet = packet::packet_to_binary(packet_header, data);
+    let packet = packet::Header::packet_to_binary(packet_header, data);
     socket.send_to(&packet, server_address).await?;
 
-    connection.seq += unsafe { data.unwrap_unchecked().len() as u32 };
+    connection.seq +=  data.map_or(0, |bytes| bytes.len() as u32);
     println!("Message sent");
 
     // receive Psh packet with data
-    let (size, addr) = socket.recv_from(&mut buffer).await?;
+    let (size, _addr) = socket.recv_from(&mut buffer).await?;
     let packet_header = reliable_udp::packet::Header::parse(&buffer[..packet::HEADER_SIZE])?;
     let packet_payload = &buffer[packet::HEADER_SIZE..size];
     if packet_header.ptype != packet::PType::Psh {

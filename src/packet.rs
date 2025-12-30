@@ -11,16 +11,16 @@ pub enum PType {
     Psh,     
     Fin,     
 }
-pub struct HHeader {
+pub struct Header {
     pub seq: u32, 
     pub ack: u32, 
     pub ptype: PType,         
     pub header_checksum: u16, 
     pub checksum: u16,        
 }
-impl HHeader {
+impl Header {
     pub fn new( seq: u32 , ack: u32, ptype: PType)-> Self{
-      HHeader{ 
+      Header{ 
         seq, 
         ack, 
         ptype, 
@@ -28,7 +28,7 @@ impl HHeader {
         checksum:0, 
       }
     }
-    pub fn parse(data: &[u8]) -> Result<HHeader> {
+    pub fn parse(data: &[u8]) -> Result<Header> {
         if data.len() < HEADER_SIZE {
             return Err(packet_parsing_errors::TooSmallPacket.into());  
         } else if data.len() > MAX_PACKET_SIZE {
@@ -47,7 +47,7 @@ impl HHeader {
         };
         let header_checksum: u16 = u16::from_be_bytes(data[10..12].try_into()?);
         let checksum: u16 = u16::from_be_bytes(data[12..14].try_into()?);
-        Ok(HHeader {
+        Ok(Header {
             seq,
             ack,
             ptype,
@@ -135,17 +135,17 @@ impl HHeader {
 
     pub fn verify_header_checksum(&self) -> bool {
         let calculated_checksum =
-            HHeader::calculate_header_checksum(self.seq, self.ack, self.ptype);
+            Header::calculate_header_checksum(self.seq, self.ack, self.ptype);
         self.header_checksum == calculated_checksum
     }
 
     pub fn verify_checksum(&self, data: Option<&[u8]>) -> bool {
         let calculated_checksum =
-            HHeader::calculate_checksum(self.seq, self.ack, self.ptype, self.header_checksum,data);
+            Header::calculate_checksum(self.seq, self.ack, self.ptype, self.header_checksum,data);
         self.checksum == calculated_checksum
     }
 
-    pub fn packet_to_binary(header: HHeader, data: Option<&[u8]>) -> Vec<u8> {
+    pub fn packet_to_binary(header: Header, data: Option<&[u8]>) -> Vec<u8> {
         let mut to_return: Vec<u8>; 
         if data.is_some() {
             let capacity = HEADER_SIZE + data.map_or(0, |bytes| bytes.len());
